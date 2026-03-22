@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Example Frontend App",
+    "url": "facebook/react",
+    "type": "github",
+    "branch": "main"
+  },
+  {
+    "name": "Example Backend API",
+    "url": "nodejs/node",
+    "type": "github",
+    "branch": "main"
+  },
+  {
+    "name": "Local Project",
+    "url": "./my-local-project",
+    "type": "local",
+    "path": "./my-local-project"
+  },
+  {
+    "name": "GitLab Project",
+    "url": "gitlab-org/gitlab-runner",
+    "type": "gitlab",
+    "branch": "main"
+  }
+]

@@ -1,0 +1,16 @@
+# WhiteSource (Mend) API Configuration
+whitesource:
+  apiKey: "YOUR_WHITESOURCE_API_KEY"
+  userKey: "YOUR_WHITESOURCE_USER_KEY"
+  baseUrl: "https://saas.whitesourcesoftware.com/api"
+
+# Docker Configuration
+docker:
+  registry: "docker.io"
+  autoUpdate: false
+  backupImages: true
+
+# Logging Configuration
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  file: "vulnerability_checker.log"
