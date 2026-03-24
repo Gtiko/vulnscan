@@ -13,10 +13,10 @@ A powerful CLI tool for scanning repositories for security vulnerabilities and D
 
 ## 🚀 Global Installation
 
-### Install via pnpm (Recommended)
+### Install via npm (Recommended)
 
 ```bash
-pnpm add -g vulnscan
+npm install -g vulnscan
 ```
 
 ### Install from Source
@@ -24,9 +24,9 @@ pnpm add -g vulnscan
 ```bash
 git clone <repository-url>
 cd vulnscan
-pnpm install
-pnpm build
-pnpm link
+npm install
+npm run build
+npm link
 ```
 
 ## 🎯 Quick Start
@@ -243,25 +243,25 @@ vulnscan scan --interactive
 ```bash
 git clone <repository-url>
 cd vulnscan
-pnpm install
-pnpm build
-pnpm dev:cli -- scan --interactive
+npm install
+npm run build
+npm run dev:cli -- scan --interactive
 ```
 
 ### Build for Production
 
 ```bash
-pnpm build
-pnpm run prepublishOnly  # Builds and prepares for publishing
+npm run build
+npm run prepublishOnly  # Builds and prepares for publishing
 ```
 
 ### Scripts
 
-- `pnpm build`: Compile TypeScript
-- `pnpm dev`: Run in development mode
-- `pnpm dev:cli`: Test CLI in development
-- `pnpm clean`: Clean build files
-- `pnpm test`: Run tests
+- `npm run build`: Compile TypeScript
+- `npm run dev`: Run in development mode
+- `npm run dev:cli`: Test CLI in development
+- `npm run clean`: Clean build files
+- `npm test`: Run tests
 
 ## 📋 Requirements
 

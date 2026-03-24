@@ -13,7 +13,7 @@
     "dev:cli": "ts-node src/cli.ts",
     "clean": "rimraf dist",
     "test": "jest",
-    "prepublishOnly": "pnpm build"
+    "prepublishOnly": "npm run build"
   },
   "keywords": [
     "vulnerability",

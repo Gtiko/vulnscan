@@ -210,6 +210,16 @@ export class RepositoryScanner {
       let allVulnerabilities: any[] = [];
       let allDockerImages: any[] = [];
 
+      // Always run npm audit for vulnerability checking
+      try {
+        this.logger.info(`Running npm audit in ${repository.name}`);
+        const npmVulnerabilities = await this.npmAuditor.auditProject(repoPath);
+        allVulnerabilities = allVulnerabilities.concat(npmVulnerabilities);
+      } catch (error) {
+        this.logger.error(`npm audit failed in ${repository.name}`, error);
+        errors.push(`npm audit failed: ${error}`);
+      }
+
       if (dockerfiles.length === 0) {
         this.logger.warn(`No Dockerfiles found in repository ${repository.name}`);
         errors.push('No Dockerfiles found');

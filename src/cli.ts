@@ -162,7 +162,46 @@ program
       });
 
       const result = results[0];
-      console.log(`\n📊 Found ${result.dockerImages.length} Docker images, ${result.vulnerabilities.length} vulnerabilities`);
+      console.log(`\n📊 Scan Results for ${result.repository.name}:`);
+
+      // Show Docker images
+      if (result.dockerImages.length > 0) {
+        console.log('\n🐳 Docker Images:');
+        result.dockerImages.forEach((img: any) => {
+          const status = img.needsUpdate ? '⚠️  UPDATE' : '✅ OK';
+          console.log(`  ${status} ${img.name}:${img.currentTag} ${img.needsUpdate ? `→ ${img.latestTag}` : ''}`);
+        });
+      }
+
+      // Show vulnerabilities by severity
+      if (result.vulnerabilities.length > 0) {
+        console.log('\n🔒 Vulnerabilities:');
+        const highVulns = result.vulnerabilities.filter((v: any) => v.severity === 'HIGH');
+        const moderateVulns = result.vulnerabilities.filter((v: any) => v.severity === 'MODERATE');
+        const lowVulns = result.vulnerabilities.filter((v: any) => v.severity === 'LOW');
+
+        console.log(`  🔴 HIGH: ${highVulns.length}`);
+        highVulns.forEach((v: any) => {
+          const versionInfo = v.fixedVersion ? `${v.currentVersion} → ${v.fixedVersion}` : `${v.currentVersion}`;
+          console.log(`     • ${v.packageName}: ${versionInfo}`);
+        });
+
+        console.log(`  🟡 MODERATE: ${moderateVulns.length}`);
+        moderateVulns.forEach((v: any) => {
+          const versionInfo = v.fixedVersion ? `${v.currentVersion} → ${v.fixedVersion}` : `${v.currentVersion}`;
+          console.log(`     • ${v.packageName}: ${versionInfo}`);
+        });
+
+        console.log(`  🟢 LOW: ${lowVulns.length}`);
+        lowVulns.forEach((v: any) => {
+          const versionInfo = v.fixedVersion ? `${v.currentVersion} → ${v.fixedVersion}` : `${v.currentVersion}`;
+          console.log(`     • ${v.packageName}: ${versionInfo}`);
+        });
+      }
+
+      if (result.vulnerabilities.length === 0 && result.dockerImages.length === 0) {
+        console.log('\n✅ No vulnerabilities or Docker updates found. Everything looks good!');
+      }
 
       process.exit(0); // Ensure CLI exits properly
 

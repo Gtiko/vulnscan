@@ -12,8 +12,8 @@ import { Logger } from './logger';
 const execAsync = promisify(exec);
 
 export interface NpmAuditResult {
-  vulnerabilities: Record<string, NpmVulnerability>;
-  summary: {
+  vulnerabilities?: Record<string, NpmVulnerability>;
+  summary?: {
     total: number;
     critical: number;
     high: number;
@@ -21,22 +21,41 @@ export interface NpmAuditResult {
     low: number;
     info: number;
   };
+  // pnpm audit structure
+  metadata?: {
+    vulnerabilities: {
+      info: number;
+      low: number;
+      moderate: number;
+      high: number;
+      critical: number;
+    };
+  };
 }
 
 export interface NpmVulnerability {
-  name: string;
+  name?: string;
   severity: string;
-  title: string;
-  url: string;
-  via: string[];
-  effects: string[];
-  range: string;
-  nodes: string[];
+  title?: string;
+  url?: string;
+  via?: string[];
+  effects?: string[];
+  range?: string;
+  nodes?: string[];
   fixAvailable?: {
     name: string;
     version: string;
     isSemVerMajor: boolean;
   };
+  // pnpm audit structure
+  module_name?: string;
+  vulnerable_versions?: string;
+  patched_versions?: string;
+  recommendation?: string;
+  findings?: Array<{
+    version: string;
+    paths: string[];
+  }>;
 }
 
 export class NpmAuditor {
@@ -48,6 +67,7 @@ export class NpmAuditor {
 
   public async auditProject(projectPath: string): Promise<Vulnerability[]> {
     const packageJsonFiles = this.findPackageJsonFiles(projectPath);
+    this.logger.info(`Found ${packageJsonFiles.length} package.json files in ${projectPath}`);
 
     if (packageJsonFiles.length === 0) {
       this.logger.info(`No package.json files found in ${projectPath}`);
@@ -60,6 +80,7 @@ export class NpmAuditor {
       const dirPath = path.dirname(packageJsonPath);
       const relativePath = path.relative(projectPath, dirPath);
       const pm = this.detectPackageManager(dirPath);
+      this.logger.info(`Detected package manager: ${pm} for ${relativePath || 'root'}`);
 
       try {
         this.logger.info(`Running ${pm} audit in ${relativePath || 'root'}`);
@@ -70,11 +91,13 @@ export class NpmAuditor {
           timeout: 30000
         });
 
+        this.logger.info(`${pm} audit raw output length: ${stdout.length} characters`);
         const auditResult = JSON.parse(stdout) as NpmAuditResult;
+        this.logger.info(`${pm} audit parsed vulnerabilities count: ${Object.keys(auditResult.vulnerabilities || {}).length}`);
         const vulnerabilities = await this.convertToVulnerabilities(auditResult);
 
         vulnerabilities.forEach(vuln => {
-          vuln.packageName = `${relativePath || 'root'}: ${vuln.packageName}`;
+          vuln.packageName = vuln.packageName.replace(/^root:\s*/, '');
         });
 
         allVulnerabilities.push(...vulnerabilities);
@@ -86,7 +109,7 @@ export class NpmAuditor {
             const vulnerabilities = await this.convertToVulnerabilities(auditResult);
 
             vulnerabilities.forEach(vuln => {
-              vuln.packageName = `${relativePath || 'root'}: ${vuln.packageName}`;
+              vuln.packageName = vuln.packageName.replace(/^root:\s*/, '');
             });
 
             allVulnerabilities.push(...vulnerabilities);
@@ -114,7 +137,11 @@ export class NpmAuditor {
           const stat = fs.statSync(fullPath);
 
           if (stat.isDirectory()) {
-            if (!item.startsWith('.') && item !== 'node_modules' && item !== 'vendor' && item !== 'dist') {
+            const excludedDirs = [
+              'node_modules', 'vendor', 'dist', '.git',
+              'EWF_MIGRATION', 'migration', 'backup', 'old', 'temp', 'tmp', 'archive'
+            ];
+            if (!item.startsWith('.') && !excludedDirs.includes(item.toLowerCase())) {
               searchDir(fullPath);
             }
           } else if (item === 'package.json') {
@@ -141,32 +168,85 @@ export class NpmAuditor {
   private async convertToVulnerabilities(auditResult: NpmAuditResult): Promise<Vulnerability[]> {
     const vulnerabilities: Vulnerability[] = [];
 
-    for (const [packageName, vulnData] of Object.entries(auditResult.vulnerabilities || {})) {
-      const currentVersion = this.extractVersionFromRange(vulnData.range);
+    // Handle different structures for npm vs pnpm
+    let vulnEntries: [string, any][];
 
-      let fixedVersion = vulnData.fixAvailable?.version;
-      if (!fixedVersion && vulnData.range) {
-        const calculatedVersion = await this.calculateFixedVersion(packageName, vulnData.range);
-        fixedVersion = calculatedVersion || undefined;
+    if (auditResult.vulnerabilities) {
+      vulnEntries = Object.entries(auditResult.vulnerabilities);
+    } else {
+      // pnpm audit structure - check for advisories key
+      const auditData = auditResult as any;
+      if (auditData.advisories && typeof auditData.advisories === 'object') {
+        vulnEntries = Object.entries(auditData.advisories);
+        this.logger.info(`Found pnpm advisories with ${vulnEntries.length} entries`);
+      } else {
+        // fallback - try direct entries
+        const allEntries = Object.entries(auditResult as any);
+        this.logger.info(`Total pnpm audit entries: ${allEntries.length}`);
+        vulnEntries = allEntries.filter(([key, value]) => {
+          const data = value as any;
+          const isVuln = typeof data === 'object' && data !== null &&
+            data.module_name && typeof data.module_name === 'string' &&
+            data.severity && typeof data.severity === 'string';
+          if (!isVuln && key !== 'actions' && key !== 'metadata' && key !== 'muted' && key !== 'advisories') {
+            this.logger.info(`Filtered out entry: ${key}, type: ${typeof data}`);
+          }
+          return isVuln;
+        });
       }
+    }
+    this.logger.info(`Found ${vulnEntries.length} vulnerabilities in npm audit result`);
 
-      // Skip if fixed version is invalid (0.0.0)
-      if (fixedVersion && (fixedVersion === '0.0.0' || fixedVersion.startsWith('0.0.0'))) {
-        this.logger.warn(`Skipping invalid fixed version for ${packageName}: ${fixedVersion}`);
-        fixedVersion = undefined;
+    for (const [packageName, vulnData] of vulnEntries) {
+      const data = vulnData as any;
+      this.logger.info(`Processing vulnerability: ${packageName}, data: ${JSON.stringify(data).substring(0, 200)}...`);
+
+      // Handle pnpm audit structure
+      if (data.module_name) {
+        const currentVersion = data.findings?.[0]?.version || 'unknown';
+        const fixedVersion = data.patched_versions?.replace('>=', '') || undefined;
+        const severity = data.severity || 'unknown';
+        this.logger.info(`PNPM vuln - module: ${data.module_name}, severity: ${severity}`);
+
+        const vulnerability: Vulnerability = {
+          name: data.title || data.module_name,
+          severity: severity.toUpperCase(),
+          description: `${data.title || data.module_name} - ${severity} severity`,
+          packageName: data.module_name,
+          currentVersion: currentVersion,
+          fixedVersion: fixedVersion,
+          cve: this.extractCVEFromUrl(data.url)
+        };
+
+        vulnerabilities.push(vulnerability);
+      } else {
+        // Handle npm audit structure
+        const currentVersion = this.extractVersionFromRange(data.range || '');
+
+        let fixedVersion = data.fixAvailable?.version;
+        if (!fixedVersion && data.range) {
+          const calculatedVersion = await this.calculateFixedVersion(packageName, data.range);
+          fixedVersion = calculatedVersion || undefined;
+        }
+
+        // Skip if fixed version is invalid (0.0.0)
+        if (fixedVersion && (fixedVersion === '0.0.0' || fixedVersion.startsWith('0.0.0'))) {
+          this.logger.warn(`Skipping invalid fixed version for ${packageName}: ${fixedVersion}`);
+          fixedVersion = undefined;
+        }
+
+        const vulnerability: Vulnerability = {
+          name: data.title || data.name || packageName,
+          severity: data.severity.toUpperCase(),
+          description: `${data.title || data.name || packageName} - ${data.severity} severity`,
+          packageName: packageName,
+          currentVersion: currentVersion,
+          fixedVersion: fixedVersion,
+          cve: this.extractCVEFromUrl(data.url)
+        };
+
+        vulnerabilities.push(vulnerability);
       }
-
-      const vulnerability: Vulnerability = {
-        name: vulnData.title || vulnData.name,
-        severity: vulnData.severity.toUpperCase(),
-        description: `${vulnData.title || vulnData.name} - ${vulnData.severity} severity`,
-        packageName: packageName,
-        currentVersion: currentVersion,
-        fixedVersion: fixedVersion,
-        cve: this.extractCVEFromUrl(vulnData.url)
-      };
-
-      vulnerabilities.push(vulnerability);
     }
 
     return vulnerabilities;
